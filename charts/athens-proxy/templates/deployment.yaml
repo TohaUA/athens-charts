@@ -35,6 +35,9 @@ spec:
       {{- if .Values.priorityClassName }}
       priorityClassName: {{ .Values.priorityClassName | quote }}
       {{- end }}
+      {{- if .Values.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- end }}
       {{- if .Values.image.runAsNonRoot }}
       securityContext:
         runAsUser: 1000
@@ -45,10 +48,11 @@ spec:
       imagePullSecrets:
         {{- toYaml .Values.image.pullSecrets | nindent 8 }}
       {{- end }}
-      {{- if .Values.sshGitServers }}
+      {{- if or .Values.sshGitServers .Values.extraInitContainers }}
       initContainers:
+      {{- if .Values.sshGitServers }}
         - name: copy-key-files
-          image: alpine:3.9
+          image: "{{ .Values.initContainerImage.registry }}/{{ .Values.initContainerImage.repository }}:{{ .Values.initContainerImage.tag }}"
           command:
             - sh
             - -c
@@ -72,10 +76,14 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.intiContainerResources }}
+          {{- with (default .Values.intiContainerResources .Values.initContainerResources) }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+      {{- end }}
+      {{- if .Values.extraInitContainers }}
+        {{- toYaml .Values.extraInitContainers | nindent 6 }}
+      {{- end }}
       {{- end }}
       containers:
       - name: {{ include "fullname" . }}
@@ -100,9 +108,6 @@ spec:
         env:
         - name: ATHENS_GOGET_WORKERS
           value: {{ .Values.goGetWorkers | quote }}
-        {{- if .Values.configEnvVars }}
-        {{- toYaml .Values.configEnvVars | nindent 8 }}
-        {{- end }}
         - name: ATHENS_STORAGE_TYPE
           value: {{ .Values.storage.type | quote }}
 {{- if eq .Values.storage.type "disk"}}
@@ -180,6 +185,83 @@ spec:
           value: {{ .Values.storage.minio.bucket | quote }}
         {{- end }}
 {{- end }}
+        {{- if .Values.singleFlight.type }}
+        - name: ATHENS_SINGLE_FLIGHT_TYPE
+          value: {{ .Values.singleFlight.type | quote }}
+        {{- end }}
+{{- if eq .Values.singleFlight.type "etcd"}}
+        {{- if .Values.singleFlight.etcd.endpoints }}
+        - name: ATHENS_ETCD_ENDPOINTS
+          value: {{ .Values.singleFlight.etcd.endpoints | quote }}
+        {{- end }}
+{{- else if eq .Values.singleFlight.type "redis"}}
+        {{- if .Values.singleFlight.redis.endpoint }}
+        - name: ATHENS_REDIS_ENDPOINT
+          value: {{ .Values.singleFlight.redis.endpoint | quote }}
+        {{- end }}
+        {{- if .Values.singleFlight.redis.password }}
+        - name: ATHENS_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "fullname" . }}-secret
+              key: ATHENS_SINGLE_FLIGHT_REDIS_PASSWORD
+        {{- end }}
+        {{- with .Values.singleFlight.redis.lockConfig }}
+        {{- if .ttl }}
+        - name: ATHENS_REDIS_LOCK_TTL
+          value: {{ .ttl | quote }}
+        {{- end }}
+        {{- if .timeout }}
+        - name: ATHENS_REDIS_LOCK_TIMEOUT
+          value: {{ .timeout | quote }}
+        {{- end }}
+        {{- if .maxRetries }}
+        - name: ATHENS_REDIS_LOCK_MAX_RETRIES
+          value: {{ .maxRetries | quote }}
+        {{- end }}
+        {{- end }}
+{{- else if eq .Values.singleFlight.type "redis-sentinel"}}
+        {{- if .Values.singleFlight.redisSentinel.endpoints }}
+        - name: ATHENS_REDIS_SENTINEL_ENDPOINTS
+          value: {{ .Values.singleFlight.redisSentinel.endpoints | quote }}
+        {{- end }}
+        {{- if .Values.singleFlight.redisSentinel.masterName }}
+        - name: ATHENS_REDIS_SENTINEL_MASTER_NAME
+          value: {{ .Values.singleFlight.redisSentinel.masterName | quote }}
+        {{- end }}
+        {{- if .Values.singleFlight.redisSentinel.sentinelPassword }}
+        - name: ATHENS_REDIS_SENTINEL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "fullname" . }}-secret
+              key: ATHENS_SINGLE_FLIGHT_REDIS_SENTINEL_SENTINEL_PASSWORD
+        {{- end }}
+        {{- if .Values.singleFlight.redisSentinel.redisUsername }}
+        - name: ATHENS_REDIS_USERNAME
+          value: {{ .Values.singleFlight.redisSentinel.redisUsername | quote }}
+        {{- end }}
+        {{- if .Values.singleFlight.redisSentinel.redisPassword }}
+        - name: ATHENS_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "fullname" . }}-secret
+              key: ATHENS_SINGLE_FLIGHT_REDIS_SENTINEL_REDIS_PASSWORD
+        {{- end }}
+        {{- with .Values.singleFlight.redisSentinel.lockConfig }}
+        {{- if .ttl }}
+        - name: ATHENS_REDIS_LOCK_TTL
+          value: {{ .ttl | quote }}
+        {{- end }}
+        {{- if .timeout }}
+        - name: ATHENS_REDIS_LOCK_TIMEOUT
+          value: {{ .timeout | quote }}
+        {{- end }}
+        {{- if .maxRetries }}
+        - name: ATHENS_REDIS_LOCK_MAX_RETRIES
+          value: {{ .maxRetries | quote }}
+        {{- end }}
+        {{- end }}
+{{- end }}
         {{- if .Values.netrc.enabled }}
         - name: ATHENS_NETRC_PATH
           value: "/etc/netrc/.netrc"
@@ -214,9 +296,12 @@ spec:
               name: {{ default "athens-proxy-basic-auth" .Values.basicAuth.secretName | quote }}
               key: {{ default "password" .Values.basicAuth.passwordSecretKey | quote }}
         {{- end }}
+        {{- if .Values.configEnvVars }}
+        {{- toYaml .Values.configEnvVars | nindent 8 }}
+        {{- end }}
         ports:
         - containerPort: 3000
-        {{- if or (eq .Values.storage.type "disk") .Values.upstreamProxy.enabled .Values.netrc.enabled .Values.sshGitServers .Values.gitconfig.enabled}}
+        {{- if or (eq .Values.storage.type "disk") .Values.upstreamProxy.enabled .Values.netrc.enabled .Values.sshGitServers .Values.gitconfig.enabled .Values.extraVolumeMounts }}
         volumeMounts:
         {{- end }}
         {{- if eq .Values.storage.type "disk" }}
@@ -255,11 +340,15 @@ spec:
           subPath: {{ $server.existingSecret.subPath | quote }}
         {{- end }}
         {{- end }}
-        {{- with .Values.volumeMounts }}
-        {{- toYaml . | nindent 8 }}
+        {{- with .Values.extraVolumeMounts }}
+          {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- with .Values.securityContext }}
         securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.lifecycle }}
+        lifecycle:
           {{- toYaml . | nindent 10 }}
         {{- end }}
         {{- with .Values.resources }}
@@ -272,7 +361,10 @@ spec:
         persistentVolumeClaim:
           claimName: {{ include "fullname" . }}-storage
       {{- else }}
-        emptyDir: {}
+        # FORK PATCH: render emptyDir from values so it can be RAM-backed
+        # (medium: Memory). Upstream hardcodes `emptyDir: {}`.
+        emptyDir:
+          {{- toYaml (.Values.storage.disk.emptyDir | default dict) | nindent 10 }}
       {{- end }}
       {{- if .Values.upstreamProxy.enabled }}
       - name: upstream-config
@@ -309,8 +401,8 @@ spec:
           - key: {{ .Values.gitconfig.secretKey }}
             path: "gitconfig"
       {{- end }}
-      {{- with .Values.volumes }}
-      {{- toYaml . | nindent 6 }}
+      {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 6 }}
       {{- end }}
     {{- with .Values.nodeSelector }}
       nodeSelector:

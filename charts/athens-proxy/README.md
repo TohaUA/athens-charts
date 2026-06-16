@@ -1,6 +1,6 @@
 # Athens Proxy Helm Chart: athens-proxy
 
-![Version: 0.14.4](https://img.shields.io/badge/Version-0.14.4-informational?style=flat-square) ![AppVersion: v0.15.4](https://img.shields.io/badge/AppVersion-v0.15.4-informational?style=flat-square)
+![Version: 0.15.5](https://img.shields.io/badge/Version-0.15.5-informational?style=flat-square) ![AppVersion: v0.16.2](https://img.shields.io/badge/AppVersion-v0.16.2-informational?style=flat-square)
 
 ## What is Athens?
 
@@ -53,7 +53,10 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | basicAuth.secretName | string | `"athens-proxy-basic-auth"` | Secret name, containing the 'passwordSecretKey' and 'usernameSecretKey' |
 | basicAuth.usernameSecretKey | string | `"username"` |  |
 | configEnvVars | list | `[]` | Set environment variables to be passed to athens pods |
+| extraInitContainers | list | `[]` | Define extra init containers for athens-proxy |
 | extraLabels | object | `{}` | Add extra labels to all resources |
+| extraVolumeMounts | object | `{}` | Add extra volume mounts to deployment pod primary container |
+| extraVolumes | object | `{}` | Add extra volumes to deployment pod |
 | gitconfig.enabled | bool | `false` | If enabled, it expects to find git configuration in the named secret provided below. By default, gitconfig is disabled |
 | gitconfig.secretKey | string | `"gitconfig"` | Key in the kubernetes secret that contains git config data |
 | gitconfig.secretName | string | `"athens-proxy-gitconfig"` | Name of the kubernetes secret (in the same namespace as athens-proxy) that contains git config |
@@ -68,14 +71,18 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | ingress.enabled | bool | `false` | Create an Ingress resource for athens |
 | ingress.hosts | list | `[]` | Provide an array of values for the ingress host mapping |
 | ingress.tls | list | `[]` |  |
-| initContainerSecurityContext | object | `{}` | Init container security context configuration |
-| intiContainerResources | object | `{}` | Define resources for the init container of athens |
+| initContainerImage.registry | string | `"docker.io"` | sshGitServers init container image registry |
+| initContainerImage.repository | string | `"library/alpine"` | sshGitServers init container image repository |
+| initContainerImage.tag | float | `3.9` | sshGitServers init container image tag |
+| initContainerResources | object | `{}` | sshGitServers init container resources |
+| initContainerSecurityContext | object | `{}` | sshGitServers init container security context configuration |
 | jaeger.annotations | object | `{}` |  |
 | jaeger.enabled | bool | `false` | Deploy a jaeger "all-in-one" pod for tracing |
 | jaeger.image.repository | string | `"jaegertracing/all-in-one"` |  |
 | jaeger.image.tag | string | `"latest"` |  |
 | jaeger.type | string | `"ClusterIP"` | Type of service; valid values are "ClusterIP", "LoadBalancer", and "NodePort". |
 | jaeger.url | string | `""` | Specify the jaeger URL for the environment variable used by athens. With default settings, it uses the jaeger-collector-http port of the jaeger service. |
+| lifecycle | object | `{}` | Container lifecycle hooks configuration. see API reference: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/ |
 | livenessProbe.failureThreshold | int | `3` |  |
 | livenessProbe.periodSeconds | int | `10` |  |
 | livenessProbe.successThreshold | int | `1` |  |
@@ -85,6 +92,7 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | netrc.enabled | bool | `false` | If enabled, it expects to find the content of a valid '.netrc' file in the named secret provided below |
 | netrc.existingSecret | string | `"netrcsecret"` | Secret name, containing the '.netrc' file |
 | nodeSelector | object | `{}` | see https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#scheduling |
+| podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget for the deployment. see API ref https://kubernetes.io/docs/tasks/run-application/configure-pdb/ |
 | priorityClassName | string | `""` | Priority class for pod scheduling. see API reference: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/#priorityclass |
 | readinessProbe.failureThreshold | int | `3` |  |
 | readinessProbe.periodSeconds | int | `10` |  |
@@ -98,6 +106,17 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | service.type | string | `"ClusterIP"` | Type of service; valid values are "ClusterIP", "LoadBalancer", and "NodePort". "ClusterIP" is sufficient in the case when the Proxy will be used from within the cluster. To expose externally, consider a "NodePort" or "LoadBalancer" service or use an "Ingress". |
 | serviceAccount.annotations | object | `{}` |  |
 | serviceAccount.create | bool | `true` | Create a ServiceAccount |
+| singleFlight.etcd.endpoints | string | `""` |  |
+| singleFlight.redis.endpoint | string | `""` |  |
+| singleFlight.redis.lockConfig | object | `{}` |  |
+| singleFlight.redis.password | string | `""` |  |
+| singleFlight.redisSentinel.endpoints | string | `""` |  |
+| singleFlight.redisSentinel.lockConfig | object | `{}` |  |
+| singleFlight.redisSentinel.masterName | string | `""` |  |
+| singleFlight.redisSentinel.redisPassword | string | `""` |  |
+| singleFlight.redisSentinel.redisUsername | string | `""` |  |
+| singleFlight.redisSentinel.sentinelPassword | string | `""` |  |
+| singleFlight.type | string | `""` | SingleFlight type to use. Options are ["memory", "etcd", "redis", "redis-sentinel", "gcp", "azureblob"]. see https://docs.gomods.io/configuration/storage/#running-multiple-athens-pointed-at-the-same-storage |
 | sshGitServers | list | `[]` | Configuration for private git servers that will provide ssh and git config to athens in a ConfigMap |
 | storage.disk.persistence.accessMode | string | `"ReadWriteOnce"` |  |
 | storage.disk.persistence.enabled | bool | `false` | Note if you use disk.persistence.enabled, replicaCount should be set to 1 unless your access mode is 'ReadWriteMany' and strategy type must be 'Recreate' |
@@ -122,6 +141,7 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | strategy.rollingUpdate.maxSurge | int | `1` |  |
 | strategy.rollingUpdate.maxUnavailable | int | `1` |  |
 | strategy.type | string | `"Recreate"` | Using RollingUpdate requires a shared storage |
+| terminationGracePeriodSeconds | int | `30` | see API reference: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#pod-v1-core. the default value is 30 seconds. |
 | tolerations | list | `[]` | see https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#scheduling |
 | tracing.enabled | bool | `false` | Set ATHENS_TRACE_EXPORTER* environment variables to point to a tracing deployment. |
 | tracing.type | string | `"jaeger"` | Value of ATHENS_TRACE_EXPORTER, supported values are "jaeger", "datadog", and "stackdriver". |
