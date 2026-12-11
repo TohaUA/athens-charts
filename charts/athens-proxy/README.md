@@ -1,6 +1,6 @@
 # Athens Proxy Helm Chart: athens-proxy
 
-![Version: 0.15.5](https://img.shields.io/badge/Version-0.15.5-informational?style=flat-square) ![AppVersion: v0.16.2](https://img.shields.io/badge/AppVersion-v0.16.2-informational?style=flat-square)
+![Version: 0.19.0-ram.1](https://img.shields.io/badge/Version-0.19.0--ram.1-informational?style=flat-square) ![AppVersion: v0.20.0](https://img.shields.io/badge/AppVersion-v0.20.0-informational?style=flat-square)
 
 ## What is Athens?
 
@@ -53,6 +53,7 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | basicAuth.secretName | string | `"athens-proxy-basic-auth"` | Secret name, containing the 'passwordSecretKey' and 'usernameSecretKey' |
 | basicAuth.usernameSecretKey | string | `"username"` |  |
 | configEnvVars | list | `[]` | Set environment variables to be passed to athens pods |
+| extraContainers | list | `[]` | Define extra containers (e.g. sidecars) for athens-proxy |
 | extraInitContainers | list | `[]` | Define extra init containers for athens-proxy |
 | extraLabels | object | `{}` | Add extra labels to all resources |
 | extraVolumeMounts | object | `{}` | Add extra volume mounts to deployment pod primary container |
@@ -61,6 +62,7 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | gitconfig.secretKey | string | `"gitconfig"` | Key in the kubernetes secret that contains git config data |
 | gitconfig.secretName | string | `"athens-proxy-gitconfig"` | Name of the kubernetes secret (in the same namespace as athens-proxy) that contains git config |
 | goGetWorkers | int | `3` | Specify the number of go workers |
+| hostAliases | list | `[]` | Add entries to the pod's /etc/hosts, see https://kubernetes.io/docs/tasks/network/customize-hosts-file-for-pods/ |
 | image.pullPolicy | string | `"IfNotPresent"` | Specify a imagePullPolicy. see http://kubernetes.io/docs/user-guide/images/#pre-pulling-images |
 | image.pullSecrets | list | `[]` | Specify secrets containing credentials for pulling images |
 | image.registry | string | `"docker.io"` |  |
@@ -108,9 +110,13 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | serviceAccount.create | bool | `true` | Create a ServiceAccount |
 | singleFlight.etcd.endpoints | string | `""` |  |
 | singleFlight.redis.endpoint | string | `""` |  |
+| singleFlight.redis.existingSecret | string | `""` | Name of an existing Kubernetes Secret containing the Redis password. If set, the inline `password` value is ignored. The secret must contain a key matching `existingSecretKey`. |
+| singleFlight.redis.existingSecretKey | string | `"ATHENS_REDIS_PASSWORD"` | Key within the existing secret that holds the Redis password. |
 | singleFlight.redis.lockConfig | object | `{}` |  |
 | singleFlight.redis.password | string | `""` |  |
 | singleFlight.redisSentinel.endpoints | string | `""` |  |
+| singleFlight.redisSentinel.existingSecret | string | `""` | Name of an existing Kubernetes Secret containing the sentinel password. If set, the inline `sentinelPassword` value is ignored. |
+| singleFlight.redisSentinel.existingSecretKey | string | `"ATHENS_REDIS_SENTINEL_PASSWORD"` | Key within the existing secret that holds the sentinel password. |
 | singleFlight.redisSentinel.lockConfig | object | `{}` |  |
 | singleFlight.redisSentinel.masterName | string | `""` |  |
 | singleFlight.redisSentinel.redisPassword | string | `""` |  |
@@ -118,6 +124,7 @@ This will deploy a single Athens instance in the `athens` namespace with `disk` 
 | singleFlight.redisSentinel.sentinelPassword | string | `""` |  |
 | singleFlight.type | string | `""` | SingleFlight type to use. Options are ["memory", "etcd", "redis", "redis-sentinel", "gcp", "azureblob"]. see https://docs.gomods.io/configuration/storage/#running-multiple-athens-pointed-at-the-same-storage |
 | sshGitServers | list | `[]` | Configuration for private git servers that will provide ssh and git config to athens in a ConfigMap |
+| storage.disk.emptyDir | object | `{}` | FORK PATCH: emptyDir spec used when persistence.enabled is false. Set `medium: Memory` (+ sizeLimit) for a RAM-backed module cache. |
 | storage.disk.persistence.accessMode | string | `"ReadWriteOnce"` |  |
 | storage.disk.persistence.enabled | bool | `false` | Note if you use disk.persistence.enabled, replicaCount should be set to 1 unless your access mode is 'ReadWriteMany' and strategy type must be 'Recreate' |
 | storage.disk.persistence.size | string | `"4Gi"` |  |
