@@ -44,6 +44,10 @@ spec:
         runAsGroup: 1000
       {{- end }}
       serviceAccountName: {{ include "serviceAccountName" . | quote }}
+      {{- with .Values.hostAliases }}
+      hostAliases:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- toYaml .Values.image.pullSecrets | nindent 8 }}
@@ -82,7 +86,7 @@ spec:
           {{- end }}
       {{- end }}
       {{- if .Values.extraInitContainers }}
-        {{- toYaml .Values.extraInitContainers | nindent 6 }}
+        {{- toYaml .Values.extraInitContainers | nindent 8 }}
       {{- end }}
       {{- end }}
       containers:
@@ -199,7 +203,13 @@ spec:
         - name: ATHENS_REDIS_ENDPOINT
           value: {{ .Values.singleFlight.redis.endpoint | quote }}
         {{- end }}
-        {{- if .Values.singleFlight.redis.password }}
+        {{- if .Values.singleFlight.redis.existingSecret }}
+        - name: ATHENS_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.singleFlight.redis.existingSecret | quote }}
+              key: {{ .Values.singleFlight.redis.existingSecretKey | quote }}
+        {{- else if .Values.singleFlight.redis.password }}
         - name: ATHENS_REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
@@ -229,7 +239,13 @@ spec:
         - name: ATHENS_REDIS_SENTINEL_MASTER_NAME
           value: {{ .Values.singleFlight.redisSentinel.masterName | quote }}
         {{- end }}
-        {{- if .Values.singleFlight.redisSentinel.sentinelPassword }}
+        {{- if .Values.singleFlight.redisSentinel.existingSecret }}
+        - name: ATHENS_REDIS_SENTINEL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.singleFlight.redisSentinel.existingSecret | quote }}
+              key: {{ .Values.singleFlight.redisSentinel.existingSecretKey | quote }}
+        {{- else if .Values.singleFlight.redisSentinel.sentinelPassword }}
         - name: ATHENS_REDIS_SENTINEL_PASSWORD
           valueFrom:
             secretKeyRef:
@@ -355,6 +371,9 @@ spec:
         resources:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+      {{- with .Values.extraContainers }}
+        {{- toYaml . | nindent 6 }}
+      {{- end }}
       volumes:
       - name: storage-volume
       {{- if .Values.storage.disk.persistence.enabled }}
